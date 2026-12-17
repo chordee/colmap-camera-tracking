@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -25,6 +26,7 @@ def main():
     parser.add_argument("--extra_ma", help="Extra arguments for mapping (JSON string or path to .json file)")
     parser.add_argument("--focal_length_mm", type=float, default=None, help="Lens focal length in mm (e.g. 24). Combined with --sensor_width_mm to set COLMAP camera_params.")
     parser.add_argument("--sensor_width_mm", type=float, default=36.0, help="Sensor width in mm (default: 36.0 full-frame). Common values: ARRI LF=36.7, Super35=24.89, MFT=17.3")
+    parser.add_argument("--fps", type=float, default=None, help="Frame rate of the footage, used by the USD and Houdini scenes. Default: read from the video; 24 for image sequences.")
     parser.add_argument("--crop", action="store_true", help="Keep original canvas size during undistortion instead of expanding it. Focal length and aperture in Houdini remain at their nominal physical values.")
 
     args = parser.parse_args()
@@ -74,6 +76,8 @@ def main():
     if args.focal_length_mm:
         cmd1.extend(["--focal_length_mm", str(args.focal_length_mm)])
         cmd1.extend(["--sensor_width_mm", str(args.sensor_width_mm)])
+    if args.fps:
+        cmd1.extend(["--fps", str(args.fps)])
         
     print(f"Running: {' '.join(cmd1)}")
     try:
@@ -86,6 +90,15 @@ def main():
     # exists -- matching the completion marker used by autotracker.py.
     def _has_reconstruction(folder_path):
         return os.path.exists(os.path.join(folder_path, "sparse", "0", "cameras.bin"))
+
+    # autotracker.py records the fps of every scene it handles. Scenes left in the
+    # output directory by older versions have no record.
+    def _scene_fps(folder_path):
+        info_path = os.path.join(folder_path, "scene_info.json")
+        if os.path.exists(info_path):
+            with open(info_path, "r") as f:
+                return json.load(f)["fps"]
+        return args.fps or 24.0
 
     # Command 2: Run colmap model_converter on subfolders
     print("Scanning output directory for subfolders to convert models...")
@@ -160,6 +173,27 @@ def main():
         except subprocess.CalledProcessError:
             print(f"[ERROR] undistortionNerfstudioColmap.py failed for {folder_name}.")
 
+    # Command 5: Run build_usd_scene.py
+    usd_script = os.path.join(script_dir, "build_usd_scene.py")
+    for _, folder in generated_jsons:
+        folder_path = os.path.join(output_path, folder)
+        undistorted_json = os.path.join(folder_path, "undistort", "transforms_undistorted.json")
+        points3d_txt = os.path.join(folder_path, "sparse", "0", "points3D.txt")
+        if not (os.path.exists(undistorted_json) and os.path.exists(points3d_txt)):
+            print(f"Skipping USD scene for {folder}: undistorted JSON or points3D.txt is missing.")
+            continue
+        cmd_usd = [
+            sys.executable, usd_script,
+            undistorted_json, points3d_txt, os.path.join(folder_path, f"{folder}.usdc"),
+            "--fps", str(_scene_fps(folder_path)),
+            "--sensor_width_mm", str(args.sensor_width_mm)
+        ]
+        print(f"Running: {' '.join(cmd_usd)}")
+        try:
+            subprocess.run(cmd_usd, check=True)
+        except subprocess.CalledProcessError:
+            print(f"[ERROR] build_usd_scene.py failed for {folder}.")
+
     # Command 6: Run build_houdini_scene.py
     if not args.skip_houdini:
         houdini_script = os.path.join(script_dir, "build_houdini_scene.py")
@@ -199,7 +233,8 @@ def main():
                 h_hip = os.path.abspath(hip_path)
 
                 cmd_houdini = [h_exec, h_script, h_json, h_ply, h_hip,
-                               "--sensor_width_mm", str(args.sensor_width_mm)]
+                               "--sensor_width_mm", str(args.sensor_width_mm),
+                               "--fps", str(_scene_fps(folder_path))]
                 print(f"Running Houdini: {' '.join(cmd_houdini)}")
                 
                 # Check if executable exists and is not a directory

@@ -5,7 +5,7 @@ import os
 import re
 import sys
 
-def create_animated_camera(json_path, aperture_width=36.0):
+def create_animated_camera(json_path, aperture_width=36.0, fps=24.0):
     cam_name = "Nerfstudio_Animated_Cam"
 
     # 1. Check file
@@ -90,6 +90,7 @@ def create_animated_camera(json_path, aperture_width=36.0):
     ))
 
     # 3. Create Houdini nodes
+    hou.setFps(fps)
     obj = hou.node("/obj")
     subnet = obj.node("NeRF_Import")
     if not subnet:
@@ -179,13 +180,14 @@ if __name__ == "__main__":
     parser.add_argument("--sensor_width_mm", type=float, default=36.0,
                         help="Physical sensor width in mm (default: 36.0 full-frame). "
                              "Common values: ARRI LF=36.7, Super35=24.89, MFT=17.3")
+    parser.add_argument("--fps", type=float, default=24.0, help="Frame rate of the footage (default: 24)")
     args = parser.parse_args()
 
     json_path        = os.path.abspath(args.json_path)
     point_cloud_path = os.path.abspath(args.point_cloud_path)
     output_hip_path  = os.path.abspath(args.output_hip_path)
 
-    create_animated_camera(json_path=json_path, aperture_width=args.sensor_width_mm)
+    create_animated_camera(json_path=json_path, aperture_width=args.sensor_width_mm, fps=args.fps)
 
     # Place the point cloud geo inside the same NeRF_Import subnet as the camera,
     # destroying any prior copy so re-runs don't accumulate Scene1, Scene2, ...

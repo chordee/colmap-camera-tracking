@@ -18,6 +18,9 @@ COLMAP = "colmap"
 # Top-level files with these extensions are treated as videos.
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".mxf", ".m4v"}
 
+# Used when the frame rate is neither given nor readable from the source.
+DEFAULT_FPS = 24.0
+
 # ACEScg (AP1 primaries, D60) -> linear sRGB / Rec.709 (D65), Bradford-adapted.
 # Applied to EXR frames when --acescg is set, before the sRGB transfer function.
 ACEScg_TO_SRGB = np.array([
@@ -85,6 +88,27 @@ def _patch_cameras_bin_focal_length(cameras_bin_path, fl_px):
         offset += num_params * 8
     with open(cameras_bin_path, 'wb') as f:
         f.write(data)
+
+
+def _resolve_fps(source_path, is_sequence, fps=None):
+    """Return the footage frame rate: the user's value, else the video's own.
+
+    Image sequences carry no frame rate, so they fall back to DEFAULT_FPS.
+    """
+    if fps:
+        return fps
+    if not is_sequence:
+        detected = cv2.VideoCapture(source_path, cv2.CAP_FFMPEG).get(cv2.CAP_PROP_FPS)
+        if detected > 0:
+            return detected
+    print(f"        [WARN] Frame rate unknown - using {DEFAULT_FPS:g} fps. Set it with --fps.")
+    return DEFAULT_FPS
+
+
+def _write_scene_info(scene_path, fps):
+    """Record per-scene metadata that the extracted JPGs no longer carry."""
+    with open(os.path.join(scene_path, "scene_info.json"), "w") as f:
+        json.dump({"fps": fps}, f)
 
 
 def _linear_to_srgb_u8(img, acescg=False):
@@ -192,7 +216,7 @@ def _sequence_kind(d):
     return None
 
 
-def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, mask_path=None, multi_cams=False, acescg=False, lut_path=None, camera_model=None, loop=False, loop_period=5, loop_num_images=50, vocab_tree_path=None, extra_fe=None, extra_sm=None, extra_ma=None, focal_length_mm=None, sensor_width_mm=36.0):
+def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, mask_path=None, multi_cams=False, acescg=False, lut_path=None, camera_model=None, loop=False, loop_period=5, loop_num_images=50, vocab_tree_path=None, extra_fe=None, extra_sm=None, extra_ma=None, focal_length_mm=None, sensor_width_mm=36.0, fps=None):
     # An image sequence (EXR or JPG) arrives as a directory; a video as a file.
     seq_kind = _sequence_kind(source_path) if os.path.isdir(source_path) else None
     if seq_kind:
@@ -215,6 +239,10 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
     completion_marker = os.path.join(sparse_dir, "0", "cameras.bin")
     if os.path.exists(completion_marker):
         print(f"        * Skipping \"{base_name}\" - already reconstructed.")
+        # Keep the recorded fps unless the user gives a new one: a sequence cannot
+        # recover a value passed on an earlier run.
+        if fps or not os.path.exists(os.path.join(scene_path, "scene_info.json")):
+            _write_scene_info(scene_path, _resolve_fps(source_path, seq_kind is not None, fps))
         return
     if os.path.exists(scene_path):
         print(f"        [WARN] Skipping \"{base_name}\" - folder exists but reconstruction is incomplete.")
@@ -228,6 +256,10 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
     except OSError as e:
         print(f"        [ERROR] Could not create directories: {e}")
         return
+
+    scene_fps = _resolve_fps(source_path, seq_kind is not None, fps)
+    _write_scene_info(scene_path, scene_fps)
+    print(f"        * Frame rate: {scene_fps:g} fps")
 
     # --- Mask Detection & Preparation Logic ---
     final_mask_path = None
@@ -552,6 +584,7 @@ def main():
     parser.add_argument("--extra_ma", help="Extra arguments for mapping (JSON string or path to .json file)")
     parser.add_argument("--focal_length_mm", type=float, default=None, help="Lens focal length in mm (e.g. 24). Combined with --sensor_width_mm to set COLMAP camera_params.")
     parser.add_argument("--sensor_width_mm", type=float, default=36.0, help="Sensor width in mm (default: 36.0 full-frame). Common values: ARRI LF=36.7, Super35=24.89, MFT=17.3")
+    parser.add_argument("--fps", type=float, default=None, help="Frame rate of the footage. Default: read from the video; 24 for image sequences.")
     
     # If no arguments provided, print help
     if len(sys.argv) == 1:
@@ -663,7 +696,8 @@ def main():
             extra_sm=extra_sm,
             extra_ma=extra_ma,
             focal_length_mm=args.focal_length_mm,
-            sensor_width_mm=args.sensor_width_mm
+            sensor_width_mm=args.sensor_width_mm,
+            fps=args.fps
         )
 
     print("--------------------------------------------------------------")

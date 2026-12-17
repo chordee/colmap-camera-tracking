@@ -10,6 +10,7 @@ Automated pipeline for camera tracking and scene reconstruction using COLMAP and
 - **Sparse Reconstruction:** Uses **COLMAP Global Mapper** (requires COLMAP 4.0+).
 - **NeRF Conversion:** Converts COLMAP data to `transforms.json` (NeRF format).
 - **Undistortion:** Expands the undistorted canvas to preserve all valid pixels while keeping the focal length unchanged. Optionally crops to the original canvas size (`--crop`).
+- **USD Export:** Writes a `.usdc` scene with the animated camera and all trackers. Does not need Houdini.
 - **Houdini Integration:** Automatically generates a Houdini `.hip` scene with the reconstructed point cloud and animated camera. Converts COLMAP/OpenCV coordinates to Houdini's Y-up world, and correctly handles sensor size, canvas expansion, and principal-point offset.
 
 ## Prerequisites
@@ -93,6 +94,7 @@ A **Copy Command** button builds the equivalent `run_autotracker.py` invocation 
 | `--mask` | — | Path to a directory containing per-frame masks |
 | `--focal_length_mm` | — | Lens focal length in mm (e.g. `24`). Locks COLMAP to this value instead of estimating it. |
 | `--sensor_width_mm` | `36.0` | Physical sensor width in mm. Used together with `--focal_length_mm`. Common values: full-frame=36.0, ARRI LF=36.7, Super35=24.89, MFT=17.3 |
+| `--fps` | auto | Frame rate of the footage, used by the USD and Houdini scenes. Read from the video when omitted; image sequences carry no frame rate and fall back to `24`. |
 | `--crop` | off | Keep original canvas size during undistortion instead of expanding it. Houdini focal length and aperture remain at exact physical values (e.g. 20 mm / 36 mm). |
 | `--camera_model` | `SIMPLE_RADIAL` | COLMAP camera model (e.g. `OPENCV`, `PINHOLE`, `SIMPLE_RADIAL`) |
 | `--loop` | off | Enable loop detection in sequential matching |
@@ -197,6 +199,7 @@ acescg = true
 | `camera_model` | string | e.g. `OPENCV`, `PINHOLE` |
 | `focal_length_mm` | float | Lens focal length in mm |
 | `sensor_width_mm` | float | Physical sensor width in mm |
+| `fps` | float | Frame rate of the footage; omit to read it from each video |
 | `mask` | string | Path to mask directory |
 | `lut` | string | Path to `.cube` LUT file |
 | `hfs` | string | Path to Houdini installation |
@@ -242,7 +245,8 @@ Processes `./demo-test/walking-forest` and outputs to `./demo-test/walking-fores
 6. **Undistortion** — `undistortionNerfstudioColmap.py` removes lens distortion.
    - Default: canvas is expanded to include all valid pixels; `sensor_w`/`sensor_h` are recorded so downstream tools can recover the physical focal length.
    - `--crop`: keeps the original canvas size; Houdini focal length and aperture remain at their exact physical values (e.g. 20 mm / 36 mm).
-7. **Houdini scene** — `build_houdini_scene.py` imports the point cloud and creates an animated camera with correct focal length, aperture, and principal-point offset. Both the camera and point cloud are converted from COLMAP/OpenCV space to Houdini's Y-up world via an `Rx(180)` rotation (flip Y and Z), so the scene appears upright and un-mirrored.
+7. **USD scene** — `build_usd_scene.py` writes `/Track/Camera` (animated, with focal length, aperture, and principal-point offset) and `/Track/Trackers`, a single `UsdGeomPoints` prim holding every COLMAP point. Each point carries its COLMAP `POINT3D_ID`, colour, `primvars:reprojError` (pixels), and `primvars:trackLength` (number of observations), so you can filter for reliable trackers downstream. The solve has no real-world scale.
+8. **Houdini scene** — `build_houdini_scene.py` imports the point cloud and creates an animated camera with correct focal length, aperture, and principal-point offset. Both the camera and point cloud are converted from COLMAP/OpenCV space to Houdini's Y-up world via an `Rx(180)` rotation (flip Y and Z), so the scene appears upright and un-mirrored.
 
 ## Scripts Overview
 
@@ -253,6 +257,7 @@ Processes `./demo-test/walking-forest` and outputs to `./demo-test/walking-fores
 | `colmap2nerf.py` | Converts COLMAP sparse model to `transforms.json` |
 | `undistortionNerfstudioColmap.py` | Undistorts images; expands canvas or crops to original size |
 | `restore_distortion.py` | Utility to apply or remove lens distortion from rendered images. Supports EXR via `--exr` |
+| `build_usd_scene.py` | Generates a `.usdc` file with the animated camera and trackers |
 | `build_houdini_scene.py` | Generates a `.hip` file with point cloud and animated camera |
 | `batch_run.py` | Batch runner with per-folder INI configuration |
 
@@ -268,9 +273,11 @@ For each processed video:
     ├── sparse/                    # COLMAP sparse reconstruction
     ├── database.db                # COLMAP feature database
     ├── points3D.ply               # Point cloud
+    ├── scene_info.json            # Frame rate of the footage
     ├── undistort/
     │   ├── images_undistorted/    # Undistorted frames
     │   └── transforms_undistorted.json
+    ├── <video_name>.usdc          # USD camera and trackers
     └── <video_name>.hip           # Houdini project file
 ```
 

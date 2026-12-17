@@ -116,6 +116,14 @@ class MainWindow(QMainWindow):
         self.overlap.setValue(12)
         form.addRow("Sequential overlap:", self.overlap)
 
+        self.fps = QDoubleSpinBox()
+        self.fps.setRange(0.0, 1000.0)
+        self.fps.setDecimals(3)
+        self.fps.setSpecialValueText("(auto)")
+        self.fps.setValue(0.0)
+        self.fps.setToolTip("(auto) reads the frame rate from each video. Image sequences fall back to 24, so set it for them.")
+        form.addRow("Frame rate (fps):", self.fps)
+
         self.crop = QCheckBox("Keep original canvas size (skip expansion)")
         form.addRow(self.crop)
 
@@ -266,6 +274,9 @@ class MainWindow(QMainWindow):
 
         cmd += ["--scale", f"{self.scale.value():.4f}"]
         cmd += ["--overlap", str(self.overlap.value())]
+
+        if self.fps.value() > 0:
+            cmd += ["--fps", f"{self.fps.value():.3f}"]
 
         if self.crop.isChecked():
             cmd.append("--crop")

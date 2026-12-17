@@ -12,6 +12,7 @@ dependencies = [
     "tqdm>=4.67.1",
     "piexif>=1.1.3",
     "pyside6>=6.7",
+    "usd-core>=26.11",
 ]
 
 [project.urls]
