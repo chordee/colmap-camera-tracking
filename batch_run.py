@@ -34,7 +34,7 @@ def main():
     
     if not os.path.exists(target_path):
         print(f"Error: Path '{target_path}' does not exist.")
-        return
+        sys.exit(1)
 
     # Check for INI configuration file
     # Using 'global' as the default section name
@@ -50,6 +50,7 @@ def main():
 
     # List all items in the target directory
     items = os.listdir(target_path)
+    failed = []
     
     for item in items:
         # Skip hidden directories/files and output directories
@@ -166,7 +167,12 @@ def main():
                 subprocess.run(cmd, check=True)
             except subprocess.CalledProcessError as e:
                 print(f"[ERROR] processing {folder_name}: {e}")
+                failed.append(folder_name)
             print("--------------------------------------------------\n")
+
+    if failed:
+        print(f"[ERROR] Folders with failed steps: {', '.join(failed)}")
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

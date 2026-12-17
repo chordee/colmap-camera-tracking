@@ -1,7 +1,8 @@
+import os
+os.environ.setdefault("OPENCV_IO_ENABLE_OPENEXR", "1")  # must precede `import cv2`
 import json
 import cv2
 import numpy as np
-import os
 import argparse
 import sys
 

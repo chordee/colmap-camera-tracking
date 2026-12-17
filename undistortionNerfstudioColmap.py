@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 import os
 import math
+import sys
 from pathlib import Path
 import argparse
 
@@ -55,21 +56,20 @@ def compute_undistorted_canvas(w, h, K, D, n_samples=50):
 def undistort_process(json_path, output_dir, crop=False):
     if not os.path.exists(json_path):
         print(f"Error: JSON file not found: {json_path}")
-        return
-
-    output_path = Path(output_dir)
-    images_out_dir = output_path / "images_undistorted"
-    images_out_dir.mkdir(parents=True, exist_ok=True)
+        sys.exit(1)
 
     print(f"Reading JSON: {json_path}")
     with open(json_path, 'r') as f:
         data = json.load(f)
 
-    camera_model = data.get("camera_model", "OPENCV")
-    if camera_model == "OPENCV_FISHEYE":
-        print("Error: OPENCV_FISHEYE camera model is not supported. "
+    if data.get("is_fisheye") or "FISHEYE" in str(data.get("camera_model")):
+        print("Error: fisheye camera models are not supported. "
               "Use cv2.fisheye functions for equidistant distortion.")
-        return
+        sys.exit(1)
+
+    output_path = Path(output_dir)
+    images_out_dir = output_path / "images_undistorted"
+    images_out_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Camera intrinsics
     w    = int(data.get("w", 1920))

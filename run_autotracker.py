@@ -1,8 +1,12 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
+
+# autotracker.py's exit code when some scenes failed but the rest are usable.
+EXIT_SCENES_FAILED = 3
 
 def main():
     parser = argparse.ArgumentParser(description="Batch runner for autotracker and colmap conversion.")
@@ -80,9 +84,11 @@ def main():
         cmd1.extend(["--fps", str(args.fps)])
         
     print(f"Running: {' '.join(cmd1)}")
-    try:
-        subprocess.run(cmd1, check=True)
-    except subprocess.CalledProcessError:
+    failures = []
+    returncode = subprocess.run(cmd1).returncode
+    if returncode == EXIT_SCENES_FAILED:
+        failures.append("autotracker.py (some scenes, see above)")
+    elif returncode != 0:
         print("[ERROR] autotracker.py failed.")
         sys.exit(1)
 
@@ -118,6 +124,7 @@ def main():
             subprocess.run(cmd2, check=True)
         except subprocess.CalledProcessError:
             print(f"[ERROR] colmap model_converter failed for {folder}.")
+            failures.append(f"model_converter: {folder}")
 
     # Command 3: Run colmap2nerf on each completed subfolder.
     # Invoke the script in place via an absolute path and use cwd=output_path so
@@ -150,6 +157,7 @@ def main():
             subprocess.run(cmd_nerf, check=True, cwd=output_path)
         except subprocess.CalledProcessError:
             print(f"[ERROR] colmap2nerf.py failed for {folder}; downstream steps will skip it.")
+            failures.append(f"colmap2nerf.py: {folder}")
             continue
 
         json_abspath = os.path.join(output_path, json_filename)
@@ -158,6 +166,9 @@ def main():
 
     undistortion_script = os.path.join(script_dir, "undistortionNerfstudioColmap.py")
 
+    # Scenes undistorted by this run. A failed scene may still hold files from an
+    # earlier run, and those must not reach the USD and Houdini steps.
+    undistorted = []
     for json_path, folder_name in generated_jsons:
         undistort_output_dir = os.path.join(output_path, folder_name, "undistort")
         cmd_undistort = [
@@ -170,17 +181,20 @@ def main():
         print(f"Running: {' '.join(cmd_undistort)}")
         try:
             subprocess.run(cmd_undistort, check=True)
+            undistorted.append(folder_name)
         except subprocess.CalledProcessError:
-            print(f"[ERROR] undistortionNerfstudioColmap.py failed for {folder_name}.")
+            print(f"[ERROR] undistortionNerfstudioColmap.py failed for {folder_name}; downstream steps will skip it.")
+            failures.append(f"undistortionNerfstudioColmap.py: {folder_name}")
 
     # Command 5: Run build_usd_scene.py
     usd_script = os.path.join(script_dir, "build_usd_scene.py")
-    for _, folder in generated_jsons:
+    for folder in undistorted:
         folder_path = os.path.join(output_path, folder)
         undistorted_json = os.path.join(folder_path, "undistort", "transforms_undistorted.json")
         points3d_txt = os.path.join(folder_path, "sparse", "0", "points3D.txt")
         if not (os.path.exists(undistorted_json) and os.path.exists(points3d_txt)):
             print(f"Skipping USD scene for {folder}: undistorted JSON or points3D.txt is missing.")
+            failures.append(f"build_usd_scene.py: {folder}")
             continue
         cmd_usd = [
             sys.executable, usd_script,
@@ -193,6 +207,7 @@ def main():
             subprocess.run(cmd_usd, check=True)
         except subprocess.CalledProcessError:
             print(f"[ERROR] build_usd_scene.py failed for {folder}.")
+            failures.append(f"build_usd_scene.py: {folder}")
 
     # Command 6: Run build_houdini_scene.py
     if not args.skip_houdini:
@@ -214,10 +229,15 @@ def main():
             if sys.platform == "win32":
                 hython_exec += ".exe"
         else:
-            hython_exec = "hython"
-        
-        subfolders = [f for f in os.listdir(output_path) if os.path.isdir(os.path.join(output_path, f))]
-        for folder in subfolders:
+            hython_exec = shutil.which("hython") or ""
+
+        if not os.path.isfile(hython_exec):
+            print(f"[ERROR] Hython executable not found: {hython_exec or 'not in PATH'}")
+            print("        Set --hfs to the Houdini installation, or use --skip-houdini.")
+            failures.append("hython not found")
+            undistorted = []
+
+        for folder in undistorted:
             folder_path = os.path.join(output_path, folder)
             ply_path = os.path.join(folder_path, "points3D.ply").replace("\\", "/")
             undistort_dir = os.path.join(folder_path, "undistort")
@@ -237,11 +257,6 @@ def main():
                                "--fps", str(_scene_fps(folder_path))]
                 print(f"Running Houdini: {' '.join(cmd_houdini)}")
                 
-                # Check if executable exists and is not a directory
-                if not os.path.isfile(h_exec):
-                    print(f"[ERROR] Hython executable not found or is a directory: {h_exec}")
-                    continue
-
                 try:
                     # Clean environment to avoid Houdini picking up this script's Python venv
                     clean_env = os.environ.copy()
@@ -253,13 +268,22 @@ def main():
                     subprocess.run(cmd_houdini, check=True, env=clean_env)
                 except subprocess.CalledProcessError as e:
                     print(f"[ERROR] build_houdini_scene.py failed for {folder} with exit code {e.returncode}.")
+                    failures.append(f"build_houdini_scene.py: {folder}")
                 except PermissionError:
                     print(f"[ERROR] Access denied when trying to run: {h_exec}")
                     print(f"        This might be due to file permissions, antivirus blocking, or {h_exec} being a directory.")
+                    failures.append(f"build_houdini_scene.py: {folder}")
                 except Exception as e:
                     print(f"[ERROR] An unexpected error occurred while running Houdini: {e}")
+                    failures.append(f"build_houdini_scene.py: {folder}")
     else:
         print("Skipping Houdini scene generation as per argument.")
+
+    if failures:
+        print("[ERROR] Finished with failed steps:")
+        for failure in failures:
+            print(f"        - {failure}")
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

@@ -329,7 +329,7 @@ if __name__ == "__main__":
 		up = np.zeros(3)
 		for line in f:
 			line = line.strip()
-			if line[0] == "#":
+			if line.startswith("#"):
 				continue
 			i = i + 1
 			if i < SKIP_EARLY*2:
