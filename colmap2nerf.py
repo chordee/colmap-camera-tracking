@@ -11,14 +11,13 @@
 import argparse
 from glob import glob
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 import numpy as np
 import json
 import sys
 import math
 import cv2
-import os
 import shutil
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -89,7 +88,7 @@ def run_ffmpeg(args):
 	time_slice = args.time_slice
 	if time_slice:
 		start, end = time_slice.split(",")
-		time_slice_value = f",select='between(t\,{start}\,{end})'"
+		time_slice_value = rf",select='between(t\,{start}\,{end})'"
 	do_system(f"{ffmpeg_binary} -i {video} -qscale:v 1 -qmin 1 -vf \"fps={fps}{time_slice_value}\" {images}/%04d.jpg")
 
 def run_colmap(args):
@@ -419,10 +418,10 @@ if __name__ == "__main__":
 	if len(args.mask_categories) > 0:
 		# Check if detectron2 is installed. If not, install it.
 		try:
-			import detectron2
+			import detectron2  # noqa: F401
 		except ModuleNotFoundError:
 			try:
-				import torch
+				import torch  # noqa: F401
 			except ModuleNotFoundError:
 				print("PyTorch is not installed. For automatic masking, install PyTorch from https://pytorch.org/")
 				sys.exit(1)
@@ -431,9 +430,7 @@ if __name__ == "__main__":
 			import subprocess
 			package = 'git+https://github.com/facebookresearch/detectron2.git'
 			subprocess.check_call([sys.executable, "-m", "pip", "install", package])
-			import detectron2
 
-		import torch
 		from pathlib import Path
 		from detectron2.config import get_cfg
 		from detectron2 import model_zoo

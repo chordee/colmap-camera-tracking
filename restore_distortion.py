@@ -126,7 +126,7 @@ def main():
         files_to_process = frames
 
     # 4. Check Resolution & Scale Intrinsics
-    print(f"Checking resolution of first image to verify consistency...")
+    print("Checking resolution of first image to verify consistency...")
     
     # Get path of first image
     first_item = files_to_process[0]
@@ -151,7 +151,7 @@ def main():
                 ref_w, ref_h = w, h
 
             if real_w != ref_w or real_h != ref_h:
-                print(f"[WARN] Resolution Mismatch Detected!")
+                print("[WARN] Resolution Mismatch Detected!")
                 print(f"       Reference Calibration: {ref_w}x{ref_h}")
                 print(f"       Actual Image:          {real_w}x{real_h}")
 

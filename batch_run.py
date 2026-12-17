@@ -62,7 +62,7 @@ def main():
             folder_name = item
             output_path = os.path.join(target_path, f"{folder_name}-output")
             
-            print(f"--------------------------------------------------")
+            print("--------------------------------------------------")
             print(f"Processing: {folder_name}")
             
             # Locate run_autotracker.py relative to this script
@@ -166,7 +166,7 @@ def main():
                 subprocess.run(cmd, check=True)
             except subprocess.CalledProcessError as e:
                 print(f"[ERROR] processing {folder_name}: {e}")
-            print(f"--------------------------------------------------\n")
+            print("--------------------------------------------------\n")
 
 if __name__ == "__main__":
     main()
