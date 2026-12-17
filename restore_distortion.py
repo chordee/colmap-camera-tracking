@@ -100,7 +100,7 @@ def main():
         if args.exr:
             print(f"EXR Mode Enabled: Scanning {base_dir} for .exr files...")
             read_flags = cv2.IMREAD_UNCHANGED
-            valid_exts = ('.exr',)
+            valid_exts: tuple[str, ...] = ('.exr',)
         else:
             print(f"Scanning {base_dir} for images (ignoring JSON frames list)...")
             valid_exts = ('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.bmp')
@@ -126,7 +126,7 @@ def main():
         files_to_process = frames
 
     # 4. Check Resolution & Scale Intrinsics
-    print(f"Checking resolution of first image to verify consistency...")
+    print("Checking resolution of first image to verify consistency...")
     
     # Get path of first image
     first_item = files_to_process[0]
@@ -151,7 +151,7 @@ def main():
                 ref_w, ref_h = w, h
 
             if real_w != ref_w or real_h != ref_h:
-                print(f"[WARN] Resolution Mismatch Detected!")
+                print("[WARN] Resolution Mismatch Detected!")
                 print(f"       Reference Calibration: {ref_w}x{ref_h}")
                 print(f"       Actual Image:          {real_w}x{real_h}")
 
@@ -222,6 +222,7 @@ def main():
             # Standard Perspective
             if K_orig is not None:
                 # Expand-mode: output in K_orig space (original size), sample from K_new space
+                assert w_orig is not None and h_orig is not None  # set together with K_orig
                 out_w, out_h = w_orig, h_orig
                 K_dist   = K_orig
                 K_undist = K        # K_new from transforms_undistorted.json

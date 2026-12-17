@@ -20,9 +20,9 @@ CAMERA_X = {1: 0.0, 2: 0.5}
 
 class TestBuildUsdScene(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        tmp = Path(tmp.name)
+        tmp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp_dir.cleanup)
+        tmp = Path(tmp_dir.name)
         self.tmp = tmp
 
         frames = []

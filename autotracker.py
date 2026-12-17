@@ -6,6 +6,7 @@ import glob
 import shutil
 import argparse
 import json
+from typing import Any
 import cv2
 import numpy as np
 import piexif
@@ -32,7 +33,7 @@ ACEScg_TO_SRGB = np.array([
 def run_command(cmd, error_msg, quiet=False):
     """Runs a subprocess command. Returns True on success, False on failure."""
     try:
-        kwargs = {}
+        kwargs: dict[str, Any] = {}
         if quiet:
             kwargs['stdout'] = subprocess.DEVNULL
             kwargs['stderr'] = subprocess.DEVNULL
@@ -291,7 +292,7 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
         if not has_jpg_png:
             pngs = glob.glob(os.path.join(final_mask_path, "*.png"))
             if pngs:
-                print(f"        * Formatting mask filenames (adding .jpg extension)...")
+                print("        * Formatting mask filenames (adding .jpg extension)...")
                 renamed_count = 0
                 for p in pngs:
                     if p.lower().endswith(".jpg.png"): 
@@ -307,7 +308,7 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
                 print(f"          -> Renamed {renamed_count} files.")
             else:
                 # Folder exists but no PNGs found?
-                print(f"          [WARN] Mask directory exists but contains no .png files. Ignoring.")
+                print("          [WARN] Mask directory exists but contains no .png files. Ignoring.")
                 final_mask_path = None
 
     # 1) Produce frame_%06d.jpg in img_dir -- from an EXR sequence, a JPG
@@ -378,7 +379,7 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
             real_h, real_w = first_img.shape[:2]
             fl_px = (focal_length_mm / sensor_width_mm) * real_w
         else:
-            print(f"        [WARN] Could not read first frame to compute focal length in pixels.")
+            print("        [WARN] Could not read first frame to compute focal length in pixels.")
 
     # Write focal length to EXIF of all extracted frames
     if focal_length_mm:
@@ -397,6 +398,7 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
 
     # Inject focal length as camera_params if specified
     if fl_px is not None and not (extra_fe and "ImageReader.camera_params" in extra_fe):
+        assert real_w is not None and real_h is not None  # set together with fl_px
         cx = real_w / 2.0
         cy = real_h / 2.0
 
@@ -442,7 +444,7 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
         all_masks = glob.glob(os.path.join(final_mask_path, "*.jpg.png"))
         if len(all_images) != len(all_masks):
             print(f"        [WARN] Frame count mismatch! Images: {len(all_images)}, Masks: {len(all_masks)}")
-            print(f"               COLMAP will only apply masks to matching filenames.")
+            print("               COLMAP will only apply masks to matching filenames.")
 
     # 2) Feature extraction (COLMAP)
     print("        [2/4] COLMAP feature_extractor ...")

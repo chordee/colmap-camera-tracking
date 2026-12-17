@@ -1,10 +1,9 @@
-import os
 import shlex
 import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, Qt, QTimer
+from PySide6.QtCore import QProcess, QTimer
 from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -179,8 +178,8 @@ class MainWindow(QMainWindow):
         self.lut = PathPicker(mode="file", file_filter="LUT (*.cube)")
         form.addRow("LUT (.cube):", self.lut)
 
-        self.mask = PathPicker(mode="dir")
-        form.addRow("Mask root dir:", self.mask)
+        self.mask_dir = PathPicker(mode="dir")
+        form.addRow("Mask root dir:", self.mask_dir)
 
         return w
 
@@ -248,16 +247,16 @@ class MainWindow(QMainWindow):
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         font = QFont("Consolas")
-        font.setStyleHint(QFont.Monospace)
+        font.setStyleHint(QFont.StyleHint.Monospace)
         self.log.setFont(font)
         return self.log
 
     # -------------------------------------------------------------- helpers
 
     def _append_log(self, text: str):
-        self.log.moveCursor(QTextCursor.End)
+        self.log.moveCursor(QTextCursor.MoveOperation.End)
         self.log.insertPlainText(text)
-        self.log.moveCursor(QTextCursor.End)
+        self.log.moveCursor(QTextCursor.MoveOperation.End)
 
     def _build_command(self) -> list[str] | None:
         input_dir = self.input_picker.text()
@@ -294,7 +293,7 @@ class MainWindow(QMainWindow):
             cmd.append("--acescg")
         if not self._append_path(cmd, "--lut", self.lut.text(), "LUT file", expect_dir=False):
             return None
-        if not self._append_path(cmd, "--mask", self.mask.text(), "Mask directory", expect_dir=True):
+        if not self._append_path(cmd, "--mask", self.mask_dir.text(), "Mask directory", expect_dir=True):
             return None
 
         if self.loop.isChecked():
@@ -349,7 +348,7 @@ class MainWindow(QMainWindow):
         self._append_log("\n$ " + " ".join(cmd) + "\n")
 
         self.process = QProcess(self)
-        self.process.setProcessChannelMode(QProcess.MergedChannels)
+        self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         self.process.readyReadStandardOutput.connect(self._on_output)
         self.process.finished.connect(self._on_finished)
         self.process.errorOccurred.connect(self._on_error)
@@ -370,7 +369,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(3000, lambda: self._kill_if_still_running(old_proc))
 
     def _kill_if_still_running(self, proc: QProcess):
-        if proc is not None and proc.state() != QProcess.NotRunning:
+        if proc is not None and proc.state() != QProcess.ProcessState.NotRunning:
             proc.kill()
 
     def _copy_command(self):
@@ -389,7 +388,7 @@ class MainWindow(QMainWindow):
     def _on_output(self):
         if self.process is None:
             return
-        data = bytes(self.process.readAllStandardOutput()).decode("utf-8", errors="replace")
+        data = bytes(self.process.readAllStandardOutput().data()).decode("utf-8", errors="replace")
         self._append_log(data)
 
     def _on_finished(self, exit_code: int, exit_status):

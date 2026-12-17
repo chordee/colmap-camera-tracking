@@ -17,3 +17,29 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/chordee/colmap-camera-tracking"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "ruff>=0.17.7",
+    "types-tqdm>=4.70.0.20261217",
+]
+
+[tool.ruff.lint]
+# Errors only. Style rules and the formatter are left off on purpose.
+select = ["E9", "F", "W605"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["."]
+exclude = ["^\\.venv/", "^demo-test/", "^outputs/", "^walking-town"]
+explicit_package_bases = true
+mypy_path = ["track_interchange"]
+# Most functions have no annotations; without this mypy skips their bodies.
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+# No type information: Houdini's module, usd-core, piexif, and the optional
+# masking dependencies of colmap2nerf.py.
+module = ["hou", "pxr.*", "piexif", "torch", "detectron2.*"]
+ignore_missing_imports = true
