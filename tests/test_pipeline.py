@@ -96,6 +96,10 @@ class TestAutotracker(TempDirTest):
         def record(cmd, *args, **kwargs):
             if "feature_extractor" in cmd:
                 databases.append(cmd[cmd.index("--database_path") + 1])
+            elif "global_mapper" in cmd:
+                model = Path(cmd[cmd.index("--output_path") + 1], "0")
+                model.mkdir(parents=True)
+                (model / "cameras.bin").touch()
             return True
 
         with mock.patch.object(shutil, "copyfile", copy), mock.patch.object(autotracker, "run_command", record), \
@@ -222,7 +226,6 @@ class TestTools(TempDirTest):
         self.assertEqual([f["transform_matrix"][0][3] for f in frames], [0, -5])
 
     def undistort(self, **overrides):
-        self.write_frames(self.tmp / "images", 40, 30, count=1)
         data = {"w": 40, "h": 30, "fl_x": 50, "fl_y": 50, "cx": 20, "cy": 15, "k1": 0.01,
                 "frames": [{"file_path": "images/frame_000001.jpg", "transform_matrix": np.eye(4).tolist()}]}
         (self.tmp / "t.json").write_text(json.dumps(data | overrides))
@@ -230,20 +233,25 @@ class TestTools(TempDirTest):
                              "--original_json", self.tmp / "t.json", "--output_dir", self.tmp / "undistort")
 
     def test_undistortion_accepts_a_perspective_camera(self):
+        self.write_frames(self.tmp / "images", 40, 30, count=1)
         result = self.undistort(is_fisheye=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.tmp / "undistort" / "transforms_undistorted.json").exists())
 
     def test_undistortion_rejects_a_fisheye_camera(self):
+        self.write_frames(self.tmp / "images", 40, 30, count=1)
         result = self.undistort(is_fisheye=True)
         self.assertEqual(result.returncode, 1)
         self.assertIn("isheye", result.stdout + result.stderr)
         self.assertFalse((self.tmp / "undistort" / "transforms_undistorted.json").exists())
 
     def test_undistortion_rejects_a_fisheye_camera_model(self):
-        result = self.undistort(camera_model="OPENCV_FISHEYE")
-        self.assertEqual(result.returncode, 1)
-        self.assertFalse((self.tmp / "undistort" / "transforms_undistorted.json").exists())
+        self.write_frames(self.tmp / "images", 40, 30, count=1)
+        for model in ("OPENCV_FISHEYE", "SIMPLE_RADIAL_FISHEYE", "RADIAL_FISHEYE"):
+            with self.subTest(model):
+                result = self.undistort(camera_model=model)
+                self.assertEqual(result.returncode, 1)
+                self.assertFalse((self.tmp / "undistort").exists())
 
     def test_restore_distortion_reads_exr(self):
         exr_dir = self.tmp / "exr"
