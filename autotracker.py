@@ -22,6 +22,10 @@ VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".mxf", ".m4v"}
 # Used when the frame rate is neither given nor readable from the source.
 DEFAULT_FPS = 24.0
 
+# Exit code when some scenes failed but the rest are usable. run_autotracker.py
+# carries on with those, so keep its copy in step.
+EXIT_SCENES_FAILED = 3
+
 # ACEScg (AP1 primaries, D60) -> linear sRGB / Rec.709 (D65), Bradford-adapted.
 # Applied to EXR frames when --acescg is set, before the sRGB transfer function.
 ACEScg_TO_SRGB = np.array([
@@ -218,6 +222,7 @@ def _sequence_kind(d):
 
 
 def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, mask_path=None, multi_cams=False, acescg=False, lut_path=None, camera_model=None, loop=False, loop_period=5, loop_num_images=50, vocab_tree_path=None, extra_fe=None, extra_sm=None, extra_ma=None, focal_length_mm=None, sensor_width_mm=36.0, fps=None):
+    """Reconstruct one scene. Returns False if it has no usable reconstruction."""
     # An image sequence (EXR or JPG) arrives as a directory; a video as a file.
     seq_kind = _sequence_kind(source_path) if os.path.isdir(source_path) else None
     if seq_kind:
@@ -244,11 +249,11 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
         # recover a value passed on an earlier run.
         if fps or not os.path.exists(os.path.join(scene_path, "scene_info.json")):
             _write_scene_info(scene_path, _resolve_fps(source_path, seq_kind is not None, fps))
-        return
+        return True
     if os.path.exists(scene_path):
         print(f"        [WARN] Skipping \"{base_name}\" - folder exists but reconstruction is incomplete.")
         print(f"               Delete \"{scene_path}\" to retry.")
-        return
+        return False
 
     # Clean slate
     try:
@@ -256,7 +261,7 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
         os.makedirs(sparse_dir, exist_ok=True)
     except OSError as e:
         print(f"        [ERROR] Could not create directories: {e}")
-        return
+        return False
 
     scene_fps = _resolve_fps(source_path, seq_kind is not None, fps)
     _write_scene_info(scene_path, scene_fps)
@@ -321,14 +326,14 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
             print("        [WARN] --lut is FFmpeg-only and ignored for EXR input.")
         if extract_exr_sequence(source_path, img_dir, scale=scale, acescg=acescg) == 0:
             print(f"        x No EXR frames converted - skipping \"{base_name}\".")
-            return
+            return False
     elif seq_kind == "jpg":
         print("        [1/4] Preparing JPG sequence ...")
         if acescg or lut_path:
             print("        [WARN] --acescg / --lut do not apply to JPG sequences and are ignored.")
         if extract_jpg_sequence(source_path, img_dir, scale=scale) == 0:
             print(f"        x No JPG frames prepared - skipping \"{base_name}\".")
-            return
+            return False
     else:
         print("        [1/4] Extracting frames ...")
         frame_pattern = os.path.join(img_dir, "frame_%06d.jpg")
@@ -362,13 +367,13 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
         cmd_ffmpeg.append(frame_pattern)
 
         if not run_command(cmd_ffmpeg, f"        x FFmpeg failed - skipping \"{base_name}\"."):
-            return
+            return False
 
     # Check if frames were extracted
     all_images = glob.glob(os.path.join(img_dir, "*.jpg"))
     if not all_images:
         print(f"        x No frames extracted - skipping \"{base_name}\".")
-        return
+        return False
 
     # Compute pixel focal length (used for EXIF, camera_params, and post-BA patching)
     fl_px = None
@@ -430,13 +435,12 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
         if not camera_model:
             camera_model = "OPENCV"
 
-        if extra_fe is None:
-            extra_fe = {}
+        # Copy: the caller passes the same dict for every scene.
+        extra_fe = dict(extra_fe or {})
         extra_fe["ImageReader.camera_params"] = params_str
 
         # Attempt to prevent bundle adjustment from refining the focal length
-        if extra_ma is None:
-            extra_ma = {}
+        extra_ma = dict(extra_ma or {})
         extra_ma.setdefault("GlobalMapper.ba_refine_focal_length", "0")
 
     # Optional: Check mask count consistency
@@ -473,7 +477,7 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
             cmd_colmap_fe.extend([f"--{k}", str(v)])
 
     if not run_command(cmd_colmap_fe, f"        x feature_extractor failed - skipping \"{base_name}\"."):
-        return
+        return False
 
     # 3) Sequential matching (COLMAP)
     print("        [3/4] COLMAP sequential_matcher ...")
@@ -497,7 +501,7 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
             cmd_colmap_sm.extend([f"--{k}", str(v)])
 
     if not run_command(cmd_colmap_sm, f"        x sequential_matcher failed - skipping \"{base_name}\"."):
-        return
+        return False
 
     # 4) Sparse reconstruction
     print("        [4/4] COLMAP global mapper ...")
@@ -515,7 +519,10 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
             cmd_mapper.extend([f"--{k}", str(v)])
 
     if not run_command(cmd_mapper, fail_msg):
-        return
+        return False
+    if not os.path.exists(completion_marker):
+        print(f"        x global_mapper produced no model - skipping \"{base_name}\".")
+        return False
 
     # Re-run bundle adjustment with focal length fixed to the user-specified value.
     # The mapper's BA may still refine the focal length despite the flag, so we:
@@ -565,6 +572,7 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
         run_command(cmd_convert_2, "        [WARN] Failed to export TXT to sparse/", quiet=True)
 
     print(f"        [OK] Finished \"{base_name}\"  ({idx}/{total})")
+    return True
 
 def main():
     parser = argparse.ArgumentParser(description="Batch script for automated photogrammetry tracking workflow.")
@@ -606,14 +614,12 @@ def main():
     # Ensure required folders exist
     if not os.path.isdir(videos_dir):
         print(f"[ERROR] Input folder \"{videos_dir}\" missing.")
-        input("Press Enter to exit...")
         sys.exit(1)
     
     try:
         os.makedirs(scenes_dir, exist_ok=True)
     except OSError as e:
         print(f"[ERROR] Could not create output folder \"{scenes_dir}\": {e}")
-        input("Press Enter to exit...")
         sys.exit(1)
 
     # Discover inputs:
@@ -647,7 +653,6 @@ def main():
 
     if total == 0:
         print(f"[INFO] No video files or image sequences found in \"{videos_dir}\".")
-        input("Press Enter to exit...")
         sys.exit(0)
 
     # Parse extra args if provided (supports JSON string or file path)
@@ -679,8 +684,9 @@ def main():
     extra_sm = parse_extra(args.extra_sm)
     extra_ma = parse_extra(args.extra_ma)
 
+    failed = []
     for idx, source_path in enumerate(sources, 1):
-        process_video(
+        if not process_video(
             source_path,
             scenes_dir,
             idx, 
@@ -703,11 +709,16 @@ def main():
             focal_length_mm=args.focal_length_mm,
             sensor_width_mm=args.sensor_width_mm,
             fps=args.fps
-        )
+        ):
+            failed.append(os.path.basename(source_path))
 
     print("--------------------------------------------------------------")
     print(f" All jobs finished - results are in \"{scenes_dir}\".")
+    if failed:
+        print(f" [ERROR] Failed ({len(failed)}/{total}): {', '.join(failed)}")
     print("--------------------------------------------------------------")
+    if failed:
+        sys.exit(EXIT_SCENES_FAILED)
 
 if __name__ == "__main__":
     main()
