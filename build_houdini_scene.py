@@ -60,12 +60,12 @@ def create_animated_camera(json_path, aperture_width=36.0):
     # When sensor_w == img_w (no expansion), aperture_effective == aperture_width.
     aperture_effective = aperture_width * (img_w / sensor_w)
 
-    # Principal-point offset expressed as a fraction of the canvas width.
-    # Houdini winx/winy shift the projection window; 0 = centred.
-    # winx > 0 -> window centre moves left  (principal point left of centre)
-    # winy > 0 -> window centre moves up    (principal point above centre)
+    # Principal-point offset. Houdini winx/winy shift the projection window;
+    # 0 = centred. Each is a fraction of its own canvas dimension.
+    # winx > 0 -> window moves right (principal point left of centre)
+    # winy > 0 -> window moves up    (principal point below centre)
     winx = (img_w / 2 - cx) / img_w
-    winy = (img_h / 2 - cy) / img_w   # note: divided by img_w, same unit as winx
+    winy = (cy - img_h / 2) / img_h
 
     # Convert COLMAP/OpenCV world into Houdini world. colmap2nerf already put the
     # camera basis in the OpenGL convention (Y up, Z back) via M @ diag(1,-1,-1,1),
