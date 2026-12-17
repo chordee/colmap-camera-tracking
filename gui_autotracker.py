@@ -1,9 +1,11 @@
+import os
 import shlex
+import signal
 import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QTimer
+from PySide6.QtCore import QProcess, QProcessEnvironment
 from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -353,24 +355,30 @@ class MainWindow(QMainWindow):
         self.process.finished.connect(self._on_finished)
         self.process.errorOccurred.connect(self._on_error)
 
-        env = self.process.processEnvironment()
+        env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUNBUFFERED", "1")
         self.process.setProcessEnvironment(env)
+
+        if sys.platform != "win32":
+            # Give the script its own process group, so _stop can signal all of it.
+            params = QProcess.UnixProcessParameters()
+            params.flags = QProcess.UnixProcessFlag.CreateNewSession
+            self.process.setUnixProcessParameters(params)
 
         self.start_btn.setEnabled(False)
         self.stop_btn.setEnabled(True)
         self.process.start(cmd[0], cmd[1:])
 
     def _stop(self):
-        if self.process is None:
+        pid = self.process.processId() if self.process is not None else 0
+        if not pid:
             return
-        old_proc = self.process
-        old_proc.terminate()
-        QTimer.singleShot(3000, lambda: self._kill_if_still_running(old_proc))
-
-    def _kill_if_still_running(self, proc: QProcess):
-        if proc is not None and proc.state() != QProcess.ProcessState.NotRunning:
-            proc.kill()
+        # QProcess.kill() ends only the script and leaves COLMAP, FFmpeg or hython running.
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
+                           creationflags=subprocess.CREATE_NO_WINDOW)
+        else:
+            os.killpg(pid, signal.SIGKILL)
 
     def _copy_command(self):
         cmd = self._build_command()
@@ -393,12 +401,18 @@ class MainWindow(QMainWindow):
 
     def _on_finished(self, exit_code: int, exit_status):
         self._append_log(f"\n[Process exited with code {exit_code}]\n")
+        self._reset_process()
+
+    def _reset_process(self):
         self.process = None
         self.start_btn.setEnabled(True)
         self.stop_btn.setEnabled(False)
 
     def _on_error(self, error):
         self._append_log(f"\n[Process error: {error}]\n")
+        # Qt does not emit finished() for a process that never started.
+        if error == QProcess.ProcessError.FailedToStart:
+            self._reset_process()
 
 
 def main():
