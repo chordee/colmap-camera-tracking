@@ -592,6 +592,9 @@ def main():
         sys.exit(1)
 
     args = parser.parse_args()
+    # 0 means auto. Reject bad values here, before any scene folder is created.
+    if args.fps and not 0 < args.fps < float("inf"):
+        parser.error(f"--fps must be a positive number, got {args.fps}")
     
     videos_dir = os.path.abspath(args.videos_dir)
     scenes_dir = os.path.abspath(args.scenes_dir)

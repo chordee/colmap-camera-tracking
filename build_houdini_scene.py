@@ -5,7 +5,7 @@ import os
 import re
 import sys
 
-def create_animated_camera(json_path, aperture_width=36.0, fps=24.0):
+def create_animated_camera(json_path, aperture_width=36.0, fps=None):
     cam_name = "Nerfstudio_Animated_Cam"
 
     # 1. Check file
@@ -90,7 +90,9 @@ def create_animated_camera(json_path, aperture_width=36.0, fps=24.0):
     ))
 
     # 3. Create Houdini nodes
-    hou.setFps(fps)
+    # Changing the rate retimes keyframes already in the scene, so only do it on request.
+    if fps:
+        hou.setFps(fps)
     obj = hou.node("/obj")
     subnet = obj.node("NeRF_Import")
     if not subnet:
@@ -180,7 +182,8 @@ if __name__ == "__main__":
     parser.add_argument("--sensor_width_mm", type=float, default=36.0,
                         help="Physical sensor width in mm (default: 36.0 full-frame). "
                              "Common values: ARRI LF=36.7, Super35=24.89, MFT=17.3")
-    parser.add_argument("--fps", type=float, default=24.0, help="Frame rate of the footage (default: 24)")
+    parser.add_argument("--fps", type=float, default=None,
+                        help="Frame rate of the footage (default: keep Houdini's current rate)")
     args = parser.parse_args()
 
     json_path        = os.path.abspath(args.json_path)
