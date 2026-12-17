@@ -28,8 +28,9 @@ jobs:
       - name: Type check
         if: ${{ !cancelled() }}
         run: uv run mypy
-      - name: Test
+      - name: Test pipeline
         if: ${{ !cancelled() }}
-        run: |
-          uv run python -m unittest discover -s tests -v
-          uv run python -m unittest discover -s track_interchange/tests -v
+        run: uv run python -m unittest discover -s tests -v
+      - name: Test track_interchange
+        if: ${{ !cancelled() }}
+        run: uv run python -m unittest discover -s track_interchange/tests -v
