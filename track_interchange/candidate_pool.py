@@ -89,7 +89,7 @@ def build_temporal_coverage_audit(candidate_tracks, boundary_window=10):
     if boundary_window < 1:
         raise ValueError("boundary_window must be at least 1")
 
-    active_by_frame = {}
+    active_by_frame: dict[int, int] = {}
     for t in candidate_tracks:
         for obs in t["observations"]:
             f = obs["production_frame"]
@@ -167,8 +167,8 @@ def build_spatial_coverage_audit(candidate_tracks, width, height):
     active_candidate_tracks shape -- a keyed consumer can't otherwise tell
     an empty frame from missing data. Global (not-per-frame) statistics are
     exact and never assume all 9 cells are reachable."""
-    per_frame_cells = {}
-    region_totals = {}
+    per_frame_cells: dict[int, set[int]] = {}
+    region_totals: dict[int, int] = {}
 
     for t in candidate_tracks:
         for obs in t["observations"]:

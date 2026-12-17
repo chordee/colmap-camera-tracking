@@ -6,6 +6,7 @@ import glob
 import shutil
 import argparse
 import json
+from typing import Any
 import cv2
 import numpy as np
 import piexif
@@ -32,7 +33,7 @@ ACEScg_TO_SRGB = np.array([
 def run_command(cmd, error_msg, quiet=False):
     """Runs a subprocess command. Returns True on success, False on failure."""
     try:
-        kwargs = {}
+        kwargs: dict[str, Any] = {}
         if quiet:
             kwargs['stdout'] = subprocess.DEVNULL
             kwargs['stderr'] = subprocess.DEVNULL
@@ -397,6 +398,7 @@ def process_video(source_path, scenes_dir, idx, total, overlap=12, scale=1.0, ma
 
     # Inject focal length as camera_params if specified
     if fl_px is not None and not (extra_fe and "ImageReader.camera_params" in extra_fe):
+        assert real_w is not None and real_h is not None  # set together with fl_px
         cx = real_w / 2.0
         cy = real_h / 2.0
 

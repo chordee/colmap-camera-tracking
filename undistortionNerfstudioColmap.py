@@ -31,10 +31,10 @@ def compute_undistorted_canvas(w, h, K, D, n_samples=50):
             [0,           t * (h - 1)],
             [w - 1,       t * (h - 1)],
         ])
-    pts = np.array(pts, dtype=np.float32).reshape(-1, 1, 2)
+    border_pts = np.array(pts, dtype=np.float32).reshape(-1, 1, 2)
 
     # P=K outputs back into pixel coordinates
-    undist_pts = cv2.undistortPoints(pts, K, D, P=K).reshape(-1, 2)
+    undist_pts = cv2.undistortPoints(border_pts, K, D, P=K).reshape(-1, 2)
 
     # Bounding box, ensuring the original canvas range is always included
     x_min = min(0.0, float(undist_pts[:, 0].min()))

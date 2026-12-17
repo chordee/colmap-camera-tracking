@@ -1,6 +1,7 @@
 import os
 import random
 import re
+from typing import Any
 
 
 class SceneLoadError(Exception):
@@ -52,8 +53,8 @@ def build_tracks(images_path):
     duplicate_of start at "UNIQUE"/None; classify_exact_duplicates refines
     them. structural_status starts at "CONFLICT"/"VALID" only;
     classify_structural_status refines "VALID" further."""
-    observations_by_point = {}
-    seen_frames_by_point = {}
+    observations_by_point: dict[str, list[tuple[int, float, float, str]]] = {}
+    seen_frames_by_point: dict[str, set[int]] = {}
     conflict_ids = set()
 
     with open(images_path, "r") as f:
@@ -82,7 +83,7 @@ def build_tracks(images_path):
                 seen.add(frame_num)
             observations_by_point.setdefault(point3d_id, []).append((frame_num, x, y, name))
 
-    tracks = []
+    tracks: list[dict[str, Any]] = []
     for point3d_id, obs in observations_by_point.items():
         obs.sort(key=lambda o: o[0])
         tracks.append({
@@ -182,7 +183,7 @@ def classify_exact_duplicates(tracks):
     def point_id_num(track_id):
         return int(track_id.split("::", 1)[1])
 
-    groups = {}
+    groups: dict[Any, list[str]] = {}
     for t in tracks:
         groups.setdefault(canonical_key(t), []).append(t["track_id"])
 
@@ -216,7 +217,7 @@ def write_structural_qc_report(tracks, out_path):
     the non-clean tracks (not VALID, or an EXACT_DUPLICATE secondary) --
     a full listing of every track would be unreadable at this pipeline's
     real scale (100k+ tracks on a typical scene)."""
-    status_counts = {}
+    status_counts: dict[str, int] = {}
     for t in tracks:
         status_counts[t["structural_status"]] = status_counts.get(t["structural_status"], 0) + 1
     duplicate_count = sum(1 for t in tracks if t["duplicate_status"] == "EXACT_DUPLICATE")

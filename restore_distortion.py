@@ -100,7 +100,7 @@ def main():
         if args.exr:
             print(f"EXR Mode Enabled: Scanning {base_dir} for .exr files...")
             read_flags = cv2.IMREAD_UNCHANGED
-            valid_exts = ('.exr',)
+            valid_exts: tuple[str, ...] = ('.exr',)
         else:
             print(f"Scanning {base_dir} for images (ignoring JSON frames list)...")
             valid_exts = ('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.bmp')
@@ -222,6 +222,7 @@ def main():
             # Standard Perspective
             if K_orig is not None:
                 # Expand-mode: output in K_orig space (original size), sample from K_new space
+                assert w_orig is not None and h_orig is not None  # set together with K_orig
                 out_w, out_h = w_orig, h_orig
                 K_dist   = K_orig
                 K_undist = K        # K_new from transforms_undistorted.json

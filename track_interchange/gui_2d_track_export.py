@@ -1,6 +1,7 @@
 import os
 import sys
 import traceback
+from typing import Any
 
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel,
@@ -16,7 +17,7 @@ from colmap_2d_tracks import (
 from candidate_pool import write_candidate_coverage_json, write_track_analysis_report
 
 
-EXPORT_FORMATS = [
+EXPORT_FORMATS: list[dict[str, Any]] = [
     {
         "label": "3DEqualizer 4",
         "suffix": "_3de_2d_tracks.txt",

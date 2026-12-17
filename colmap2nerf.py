@@ -12,6 +12,7 @@ import argparse
 from glob import glob
 import os
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import json
@@ -143,6 +144,7 @@ def variance_of_laplacian(image):
 
 def sharpness(imagePath):
 	image = cv2.imread(imagePath)
+	assert image is not None, f"Could not read {imagePath}"
 	gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 	fm = variance_of_laplacian(gray)
 	return fm
@@ -210,6 +212,7 @@ if __name__ == "__main__":
 
 	print(f"outputting to {OUT_PATH}...")
 	cameras = {}
+	out: dict[str, Any]
 	with open(os.path.join(TEXT_FOLDER,"cameras.txt"), "r") as f:
 		camera_angle_x = math.pi / 2
 		for line in f:
@@ -449,6 +452,7 @@ if __name__ == "__main__":
 
 		for frame in out["frames"]:
 			img = cv2.imread(frame["file_path"])
+			assert img is not None, f"Could not read {frame['file_path']}"
 			outputs = predictor(img)
 
 			output_mask = np.zeros((img.shape[0], img.shape[1]))
