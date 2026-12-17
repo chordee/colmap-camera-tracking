@@ -105,7 +105,7 @@ A **Copy Command** button builds the equivalent `run_autotracker.py` invocation 
 | `--extra_sm` | — | Extra COLMAP sequential-matching arguments. |
 | `--extra_ma` | — | Extra COLMAP global-mapper arguments. |
 
-The exit code is `0` only when every step succeeded. If a scene fails, the remaining scenes are still processed, the failed steps are listed at the end, and the exit code is `1`. `batch_run.py` does the same for its folders.
+The exit code is `0` only when no step failed. Problems reported as `[WARN]` do not count, such as a failed second bundle adjustment with `--focal_length_mm`. If a scene fails, the remaining scenes are still processed, the failed steps are listed at the end, and the exit code is `1`. `batch_run.py` does the same for its folders.
 
 ### Specifying Focal Length
 

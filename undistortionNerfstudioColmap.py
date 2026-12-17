@@ -62,7 +62,7 @@ def undistort_process(json_path, output_dir, crop=False):
     with open(json_path, 'r') as f:
         data = json.load(f)
 
-    if data.get("is_fisheye"):
+    if data.get("is_fisheye") or data.get("camera_model") == "OPENCV_FISHEYE":
         print("Error: fisheye camera models are not supported. "
               "Use cv2.fisheye functions for equidistant distortion.")
         sys.exit(1)

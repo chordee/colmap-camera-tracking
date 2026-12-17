@@ -6,6 +6,7 @@ import glob
 import shutil
 import argparse
 import json
+import traceback
 from typing import Any
 import cv2
 import numpy as np
@@ -686,30 +687,35 @@ def main():
 
     failed = []
     for idx, source_path in enumerate(sources, 1):
-        if not process_video(
-            source_path,
-            scenes_dir,
-            idx, 
-            total, 
-            overlap=args.overlap, 
-            scale=args.scale, 
-            mask_path=mask_path, 
-            multi_cams=args.multi_cams,
-            acescg=args.acescg,
-            lut_path=lut_path,
+        try:
+            ok = process_video(
+                source_path,
+                scenes_dir,
+                idx, 
+                total, 
+                overlap=args.overlap, 
+                scale=args.scale, 
+                mask_path=mask_path, 
+                multi_cams=args.multi_cams,
+                acescg=args.acescg,
+                lut_path=lut_path,
 
-            camera_model=args.camera_model,
-            loop=args.loop,
-            loop_period=args.loop_period,
-            loop_num_images=args.loop_num_images,
-            vocab_tree_path=args.vocab_tree_path,
-            extra_fe=extra_fe,
-            extra_sm=extra_sm,
-            extra_ma=extra_ma,
-            focal_length_mm=args.focal_length_mm,
-            sensor_width_mm=args.sensor_width_mm,
-            fps=args.fps
-        ):
+                camera_model=args.camera_model,
+                loop=args.loop,
+                loop_period=args.loop_period,
+                loop_num_images=args.loop_num_images,
+                vocab_tree_path=args.vocab_tree_path,
+                extra_fe=extra_fe,
+                extra_sm=extra_sm,
+                extra_ma=extra_ma,
+                focal_length_mm=args.focal_length_mm,
+                sensor_width_mm=args.sensor_width_mm,
+                fps=args.fps
+            )
+        except Exception:
+            traceback.print_exc()
+            ok = False
+        if not ok:
             failed.append(os.path.basename(source_path))
 
     print("--------------------------------------------------------------")

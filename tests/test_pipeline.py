@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -79,6 +80,28 @@ class TestAutotracker(TempDirTest):
         self.write_frames(self.tmp / "in" / "a", 200, 100)
         with mock.patch.object(autotracker, "run_command", return_value=True):
             code = self.run_main(autotracker, self.tmp / "in", self.tmp / "out")
+        self.assertEqual(code, autotracker.EXIT_SCENES_FAILED)
+
+    def test_unreadable_frame_does_not_stop_the_other_scenes(self):
+        self.write_frames(self.tmp / "in" / "a", 200, 100)
+        self.write_frames(self.tmp / "in" / "b", 200, 100)
+        copyfile = shutil.copyfile
+        databases = []
+
+        def copy(src, dst):
+            if Path(src).parent.name == "a":
+                raise PermissionError(src)
+            return copyfile(src, dst)
+
+        def record(cmd, *args, **kwargs):
+            if "feature_extractor" in cmd:
+                databases.append(cmd[cmd.index("--database_path") + 1])
+            return True
+
+        with mock.patch.object(shutil, "copyfile", copy), mock.patch.object(autotracker, "run_command", record), \
+                contextlib.redirect_stderr(io.StringIO()):
+            code = self.run_main(autotracker, self.tmp / "in", self.tmp / "out")
+        self.assertEqual([Path(d).parent.name for d in databases], ["b"])
         self.assertEqual(code, autotracker.EXIT_SCENES_FAILED)
 
 
@@ -215,6 +238,11 @@ class TestTools(TempDirTest):
         result = self.undistort(is_fisheye=True)
         self.assertEqual(result.returncode, 1)
         self.assertIn("isheye", result.stdout + result.stderr)
+        self.assertFalse((self.tmp / "undistort" / "transforms_undistorted.json").exists())
+
+    def test_undistortion_rejects_a_fisheye_camera_model(self):
+        result = self.undistort(camera_model="OPENCV_FISHEYE")
+        self.assertEqual(result.returncode, 1)
         self.assertFalse((self.tmp / "undistort" / "transforms_undistorted.json").exists())
 
     def test_restore_distortion_reads_exr(self):
