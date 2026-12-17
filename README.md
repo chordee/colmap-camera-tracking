@@ -96,7 +96,7 @@ A **Copy Command** button builds the equivalent `run_autotracker.py` invocation 
 | `--sensor_width_mm` | `36.0` | Physical sensor width in mm. Used together with `--focal_length_mm`. Common values: full-frame=36.0, ARRI LF=36.7, Super35=24.89, MFT=17.3 |
 | `--fps` | auto | Frame rate of the footage, used by the USD and Houdini scenes. Read from the video when omitted; image sequences carry no frame rate and fall back to `24`. |
 | `--crop` | off | Keep original canvas size during undistortion instead of expanding it. Houdini focal length and aperture remain at exact physical values (e.g. 20 mm / 36 mm). |
-| `--camera_model` | `SIMPLE_RADIAL` | COLMAP camera model (e.g. `OPENCV`, `PINHOLE`, `SIMPLE_RADIAL`). |
+| `--camera_model` | `SIMPLE_RADIAL` | COLMAP camera model (e.g. `OPENCV`, `PINHOLE`, `SIMPLE_RADIAL`). Fisheye models stop at `<scene>_transforms.json`: undistortion, USD and Houdini do not support them. |
 | `--loop` | off | Enable loop detection in sequential matching |
 | `--loop_period` | `5` | Loop detection period |
 | `--loop_num_images` | `50` | Number of images considered per loop detection pass |

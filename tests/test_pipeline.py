@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import subprocess
 import sys
@@ -174,6 +175,60 @@ class TestBatchRun(TempDirTest):
             code = self.run_main(batch_run, self.tmp)
         self.assertEqual(run.call_count, 2)
         self.assertEqual(code, 1)
+
+
+class TestTools(TempDirTest):
+    def run_tool(self, script, *args, **kwargs):
+        cmd = [sys.executable, str(ROOT / script), *map(str, args)]
+        return subprocess.run(cmd, capture_output=True, text=True, **kwargs)
+
+    def test_colmap2nerf_accepts_a_frame_without_observations(self):
+        self.write_frames(self.tmp / "images", 40, 30)
+        (self.tmp / "cameras.txt").write_text("# comment\n1 SIMPLE_RADIAL 40 30 50 20 15 0.01\n")
+        (self.tmp / "images.txt").write_text(
+            "# comment\n"
+            "1 1 0 0 0 0 0 0 1 frame_000001.jpg\n"
+            "\n"
+            "2 1 0 0 0 5 0 0 1 frame_000002.jpg\n"
+            "10.0 10.0 1\n")
+        result = self.run_tool("colmap2nerf.py", "--images", "images", "--text", ".", "--out", "out.json",
+                               "--keep_colmap_coords", cwd=self.tmp)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        frames = json.loads((self.tmp / "out.json").read_text())["frames"]
+        self.assertEqual([Path(f["file_path"]).name for f in frames], ["frame_000001.jpg", "frame_000002.jpg"])
+        self.assertEqual([f["transform_matrix"][0][3] for f in frames], [0, -5])
+
+    def undistort(self, **overrides):
+        self.write_frames(self.tmp / "images", 40, 30, count=1)
+        data = {"w": 40, "h": 30, "fl_x": 50, "fl_y": 50, "cx": 20, "cy": 15, "k1": 0.01,
+                "frames": [{"file_path": "images/frame_000001.jpg", "transform_matrix": np.eye(4).tolist()}]}
+        (self.tmp / "t.json").write_text(json.dumps(data | overrides))
+        return self.run_tool("undistortionNerfstudioColmap.py",
+                             "--original_json", self.tmp / "t.json", "--output_dir", self.tmp / "undistort")
+
+    def test_undistortion_accepts_a_perspective_camera(self):
+        result = self.undistort(is_fisheye=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.tmp / "undistort" / "transforms_undistorted.json").exists())
+
+    def test_undistortion_rejects_a_fisheye_camera(self):
+        result = self.undistort(is_fisheye=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("isheye", result.stdout + result.stderr)
+        self.assertFalse((self.tmp / "undistort" / "transforms_undistorted.json").exists())
+
+    def test_restore_distortion_reads_exr(self):
+        exr_dir = self.tmp / "exr"
+        exr_dir.mkdir()
+        write = "import cv2, numpy as np, sys; cv2.imwrite(sys.argv[1], np.full((30, 40, 3), 0.5, np.float32))"
+        subprocess.run([sys.executable, "-c", write, str(exr_dir / "a.exr")], check=True,
+                       env=os.environ | {"OPENCV_IO_ENABLE_OPENEXR": "1"})
+        (self.tmp / "t.json").write_text(json.dumps({"w": 40, "h": 30, "fl_x": 50, "fl_y": 50, "cx": 20, "cy": 15}))
+        env = {k: v for k, v in os.environ.items() if k != "OPENCV_IO_ENABLE_OPENEXR"}
+        result = self.run_tool("restore_distortion.py", "--undistorted_json", self.tmp / "t.json", "--exr",
+                               "--image_dir", exr_dir, "--output_dir", self.tmp / "restored", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.tmp / "restored" / "a.exr").exists())
 
 
 if __name__ == "__main__":
