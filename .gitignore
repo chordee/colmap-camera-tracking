@@ -46,3 +46,5 @@ demo-test/*
 !demo-test/walking-forest/**
 !track_interchange/
 !tests/
+!.github/
+!.github/**

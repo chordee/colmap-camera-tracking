@@ -281,6 +281,17 @@ For each processed video:
     └── <video_name>.hip           # Houdini project file
 ```
 
+## Development
+
+CI runs these checks on every pull request. COLMAP and Houdini are not available there, so test those steps locally.
+
+```bash
+uv run ruff check
+uv run mypy
+uv run python -m unittest discover -s tests
+uv run python -m unittest discover -s track_interchange/tests
+```
+
 ## References
 
 - Inspired by: [Video Link](https://youtu.be/xx85eyN1Xc0?si=icXcANMb06k-v9dE)
