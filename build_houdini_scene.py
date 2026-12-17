@@ -5,7 +5,7 @@ import os
 import re
 import sys
 
-def create_animated_camera(json_path, aperture_width=36.0):
+def create_animated_camera(json_path, aperture_width=36.0, fps=None):
     cam_name = "Nerfstudio_Animated_Cam"
 
     # 1. Check file
@@ -60,12 +60,12 @@ def create_animated_camera(json_path, aperture_width=36.0):
     # When sensor_w == img_w (no expansion), aperture_effective == aperture_width.
     aperture_effective = aperture_width * (img_w / sensor_w)
 
-    # Principal-point offset expressed as a fraction of the canvas width.
-    # Houdini winx/winy shift the projection window; 0 = centred.
-    # winx > 0 -> window centre moves left  (principal point left of centre)
-    # winy > 0 -> window centre moves up    (principal point above centre)
+    # Principal-point offset. Houdini winx/winy shift the projection window;
+    # 0 = centred. Each is a fraction of its own canvas dimension.
+    # winx > 0 -> window moves right (principal point left of centre)
+    # winy > 0 -> window moves up    (principal point below centre)
     winx = (img_w / 2 - cx) / img_w
-    winy = (img_h / 2 - cy) / img_w   # note: divided by img_w, same unit as winx
+    winy = (cy - img_h / 2) / img_h
 
     # Convert COLMAP/OpenCV world into Houdini world. colmap2nerf already put the
     # camera basis in the OpenGL convention (Y up, Z back) via M @ diag(1,-1,-1,1),
@@ -90,6 +90,9 @@ def create_animated_camera(json_path, aperture_width=36.0):
     ))
 
     # 3. Create Houdini nodes
+    # Changing the rate retimes keyframes already in the scene, so only do it on request.
+    if fps:
+        hou.setFps(fps)
     obj = hou.node("/obj")
     subnet = obj.node("NeRF_Import")
     if not subnet:
@@ -179,13 +182,15 @@ if __name__ == "__main__":
     parser.add_argument("--sensor_width_mm", type=float, default=36.0,
                         help="Physical sensor width in mm (default: 36.0 full-frame). "
                              "Common values: ARRI LF=36.7, Super35=24.89, MFT=17.3")
+    parser.add_argument("--fps", type=float, default=None,
+                        help="Frame rate of the footage (default: keep Houdini's current rate)")
     args = parser.parse_args()
 
     json_path        = os.path.abspath(args.json_path)
     point_cloud_path = os.path.abspath(args.point_cloud_path)
     output_hip_path  = os.path.abspath(args.output_hip_path)
 
-    create_animated_camera(json_path=json_path, aperture_width=args.sensor_width_mm)
+    create_animated_camera(json_path=json_path, aperture_width=args.sensor_width_mm, fps=args.fps)
 
     # Place the point cloud geo inside the same NeRF_Import subnet as the camera,
     # destroying any prior copy so re-runs don't accumulate Scene1, Scene2, ...
